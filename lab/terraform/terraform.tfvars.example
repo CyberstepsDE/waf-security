@@ -1,0 +1,47 @@
+# =============================================================================
+#  Cyber Security Demo Web: your lab settings
+#
+#  cp terraform.tfvars.example terraform.tfvars
+#  edit the prefix below, then:   terraform init && terraform apply
+#
+#  The first apply builds everything (~10–15 min). After that, each phase is a small
+#  edit here plus `terraform apply` again (~1 min).
+# =============================================================================
+
+# Your team name: 2–11 lowercase letters/digits, unique in the class.
+prefix = "team1"
+
+
+# ── Phase 1 · The app ───────────────────────────────────────────────────────
+# Everything is deployed, but the WAF is switched off. The gateway forwards
+# everything, attacks included. Try them on both URLs.
+waf_enabled = false
+
+
+# ── Phase 2 · WAF watches ───────────────────────────────────────────────────
+# Set waf_enabled = true above. Attacks still work, but every one is logged.
+waf_mode = "Detection"
+
+
+# ── Phase 3 · WAF blocks ────────────────────────────────────────────────────
+# Change waf_mode to "Prevention" above. Attacks through the WAF get 403.
+
+
+# ── Phase 4 · Custom rules ──────────────────────────────────────────────────
+# Your own rules, checked BEFORE the managed ones. Try them one at a time:
+
+# Block your own IP (find it with: curl ifconfig.me), e.g. ["203.0.113.7/32"]
+blocked_ips = []
+
+# Block whole countries by code, e.g. ["DE"]. Everyone in the room is locked out.
+blocked_countries = []
+
+# Whitelist: these IPs skip EVERY WAF rule. Unlocks you again, attacks included!
+allowed_ips = []
+
+# Requests per minute per IP before 403. Try 10, then flood it. 0 = off.
+rate_limit_per_min = 60
+
+# Block attack tools by User-Agent (curl -A sqlmap ...).
+block_scanners = true
+

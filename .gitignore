@@ -12,10 +12,12 @@ override.tf.json
 .terraform.lock.hcl
 *.tfvars
 !*.tfvars.example
-
+challenge
+challange/*
 # macOS
 .DS_Store
 
 # The companion website is part of this repo (override any global ignore of site/)
 !site/
 !site/**
+instructor/

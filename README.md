@@ -1,43 +1,32 @@
-# WAF Security — From the Edge to Your App
+# WAF Security: Cyber Security Demo Web
 
-A hands-on security session: follow one request as it runs a gauntlet of defenses before it
-reaches your code. Five layers, each dropping a different class of threat — built as real
-Terraform you deploy, attack, and tear down. Azure first, with AWS equivalents noted per layer.
-
-## What's here
+A 1-hour, hands-on WAF lab. Students deploy a deliberately vulnerable app, break into it, then add
+one layer at a time and watch the same attack go from **works** to **logged** to **blocked**.
 
 | Path | What it is |
 |------|------------|
-| [`site/index.html`](./site/index.html) | Standalone companion website — the journey, per-layer diagrams, the session plan, and the WAF demo. Open it directly or host it anywhere static. |
-| [`lab/azure/`](./lab/azure/) | The lab: one self-contained Terraform project per layer, plus `create-all.sh` / `destroy-all.sh`. See its [README](./lab/azure/README.md). |
+| [`site/index.html`](./site/index.html) | The student guide: steps, expected results, log investigation playbook + log decoder, resources, instructor setup. Open it directly. The deployed app also serves it at `/guide`. |
+| [`lab/terraform/`](./lab/terraform/) | The lab: one Terraform that deploys everything, `terraform.tfvars` toggles for each phase, the app, and the `lab.sh` toolbox. See its [README](./lab/terraform/README.md). |
 
-## The five phases
+## The four phases
 
-| # | Layer | Azure service | AWS equivalent | Folder |
-|---|-------|---------------|----------------|--------|
-| 1 | DNS + CDN (edge) | Front Door + Azure DNS | Route 53 + CloudFront | `lab/azure/phase-1-dns-cdn/` |
-| 2 | **WAF (L7)** | **App Gateway WAF_v2** | **AWS WAF + ALB** | `lab/azure/phase-2-waf-appgw/` |
-| 3 | Load balancer (L4) | Azure Load Balancer | NLB | `lab/azure/phase-3-load-balancer/` |
-| 4 | API gateway | API Management | API Gateway | `lab/azure/phase-4-api-gateway/` |
-| 5 | The app | Container Instances | Private subnet | `lab/azure/phase-5-private-app/` |
+Deploy everything once (`terraform apply`, ~10–15 min), then flip one toggle in `terraform.tfvars` per phase:
 
-**Phase 2 is the core lab.** If you run one phase, run that one.
+| # | Toggle | Azure | AWS equivalent |
+|---|--------|-------|----------------|
+| 1 | `waf_enabled = false`: the app alone, attacks work | Container Instances behind App Gateway | ECS/Fargate behind ALB |
+| 2 | `waf_enabled = true`: Detection, attacks logged | WAF_v2 policy + Log Analytics | AWS WAF (`count`) + CloudWatch |
+| 3 | `waf_mode = "Prevention"`: attacks get 403 | WAF policy, Prevention | AWS WAF (`block`) |
+| 4 | IP block, whitelist, geo, rate limit | WAF policy custom rules | AWS WAF rules + rate-based rules |
 
 ## Quick start
 
 ```bash
-az login
+cd lab/terraform
+cp terraform.tfvars.example terraform.tfvars    # set your prefix
 export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
-
-cd lab/azure/phase-2-waf-appgw
-terraform init
-terraform apply -var="prefix=team1" -var="waf_mode=Detection"
+terraform init && terraform apply
+terraform destroy                                # same day: about $0.50/hour per team
 ```
 
-Everything bills by the hour — **destroy it the same day** with
-`terraform destroy -var="prefix=team1"` (or `lab/azure/destroy-all.sh team1`). See each phase's
-README for the attack commands, log queries, and cleanup. A WAF reduces risk; it does not
-replace validation and authorization in your code.
-
-> Provider pinned to azurerm `~> 5.0`. The deck's DDoS layer is covered conceptually only —
-> Azure DDoS Network Protection bills ~$2,900/month per plan, too costly for a lab.
+A WAF reduces risk. It doesn't replace validation and authorization in your code.

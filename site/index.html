@@ -3,563 +3,550 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>From the Edge to Your App</title>
-<meta name="description" content="A walkthrough and live-lab companion for the WAF security session: five Azure layers a request survives before it reaches your code.">
+<title>Cyber Security Demo Web</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="The 1-hour WAF lab: one vulnerable app, then a WAF, then DNS, added one layer at a time on Azure.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-  /* Layout: sticky nav → hero with an interactive request-journey rail → a session
-     plan strip → five stacked phase sections, each with its own flow diagram and a
-     short explanation → WAF demo with mode tabs → cost + cleanup. Dark-first, deck
-     purple identity. */
+  /* Layout: sticky nav → hero with a clickable request journey (user → DNS → WAF → app) that
+     lights up per step → agenda strip → four step panels → expected-results matrix →
+     investigate (KQL playbook + log decoder) → resources/cost → cleanup.
+     Dark-first, keeping the deck's purple identity. */
   :root {
-    --bg: #14141c;
-    --surface: #1e1e28;
-    --surface-2: #262633;
-    --surface-3: #2f2f3e;
-    --fg: #ededf3;
-    --muted: #9b9bac;
-    --faint: #6f6f80;
-    --border: rgba(255,255,255,0.10);
-    --border-strong: rgba(255,255,255,0.20);
-    --accent: #8c6ff0;
-    --accent-soft: #c6b6ff;
-    --accent-dim: rgba(140,111,240,0.16);
-    --electric: #27d996;
-    --pink: #ff93d8;
-    --danger: #ff7a7a;
-    --code-bg: #101017;
+    --bg: #13131b; --surface: #1c1c27; --surface-2: #242432; --code-bg: #0d0d14;
+    --fg: #ececf3; --muted: #9a9aad; --line: rgba(255,255,255,.10); --line-strong: rgba(255,255,255,.22);
+    --accent: #8c6ff0; --accent-soft: #c3b3ff; --accent-dim: rgba(140,111,240,.16);
+    --ok: #2fd18b; --bad: #ff6b78; --warn: #ffb547; --code-fg: #e4e4ee;
     --font-display: "Archivo", system-ui, sans-serif;
     --font-body: "IBM Plex Sans", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
-    --maxw: 1100px;
     color-scheme: dark;
   }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+    --bg: #f4f3f9; --surface: #ffffff; --surface-2: #f0eef8; --code-bg: #17171f;
+    --fg: #1c1c27; --muted: #5d5d70; --line: rgba(20,20,30,.12); --line-strong: rgba(20,20,30,.25);
+    --accent: #6a4dd8; --accent-soft: #5b3fcb; --accent-dim: rgba(106,77,216,.11);
+    --ok: #0e9a62; --bad: #cf3341; --warn: #b26d00; --code-fg: #e4e4ee; color-scheme: light; } }
   :root[data-theme="light"] {
-    --bg: #f3f2f8;
-    --surface: #ffffff;
-    --surface-2: #f6f5fb;
-    --surface-3: #eceaf5;
-    --fg: #1d1d28;
-    --muted: #5c5c6e;
-    --faint: #8a8a9a;
-    --border: rgba(20,20,28,0.12);
-    --border-strong: rgba(20,20,28,0.24);
-    --accent: #6b4fd6;
-    --accent-soft: #6b4fd6;
-    --accent-dim: rgba(107,79,214,0.12);
-    --electric: #0f9c67;
-    --pink: #c23ba0;
-    --danger: #c83b3b;
-    --code-bg: #15151f;
-    color-scheme: light;
-  }
+    --bg: #f4f3f9; --surface: #ffffff; --surface-2: #f0eef8; --code-bg: #17171f;
+    --fg: #1c1c27; --muted: #5d5d70; --line: rgba(20,20,30,.12); --line-strong: rgba(20,20,30,.25);
+    --accent: #6a4dd8; --accent-soft: #5b3fcb; --accent-dim: rgba(106,77,216,.11);
+    --ok: #0e9a62; --bad: #cf3341; --warn: #b26d00; --code-fg: #e4e4ee; color-scheme: light; }
 
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  img { max-width: 100%; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--fg);
-    font-family: var(--font-body);
-    font-size: 16px;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
-  }
-  h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.05; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font-body); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { font-family: var(--font-display); line-height: 1.08; margin: 0; letter-spacing: -.015em; text-wrap: balance; }
+  h2 { font-size: clamp(1.6rem, 3.4vw, 2.2rem); font-weight: 800; }
+  h3 { font-size: 1.15rem; font-weight: 700; }
+  p { margin: 0; max-width: 68ch; }
   a { color: var(--accent-soft); }
-  code, .mono { font-family: var(--font-mono); }
+  code { font-family: var(--font-mono); font-size: .88em; background: var(--accent-dim); padding: .08em .35em; border-radius: 4px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-  .wrap { max-width: var(--maxw); margin: 0 auto; padding-inline: 20px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  section { padding-block: 56px; border-top: 1px solid var(--line); }
+  .stack { display: flex; flex-direction: column; gap: 14px; }
+  .eyebrow { font: 600 .74rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: .12em; color: var(--accent-soft); }
+  .lede { color: var(--muted); font-size: 1.05rem; }
 
-  /* ---- nav ---- */
-  .nav {
-    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 50;
-    background: color-mix(in srgb, var(--bg) 86%, transparent);
-    backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
-  }
-  .nav-in { display: flex; align-items: center; gap: 18px; height: 60px; }
-  .brand { font-family: var(--font-display); font-weight: 800; font-size: 17px; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
-  .brand .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
-  .nav-links { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
-  .nav-links a { color: var(--muted); text-decoration: none; font-size: 13.5px; font-weight: 500; padding: 7px 11px; border-radius: 8px; }
-  .nav-links a:hover { color: var(--fg); background: var(--surface-2); }
-  .theme-btn { background: var(--surface-2); color: var(--fg); border: 1px solid var(--border); border-radius: 9px; height: 36px; width: 36px; cursor: pointer; font-size: 15px; display: grid; place-items: center; flex: none; }
-  .theme-btn:hover { border-color: var(--border-strong); }
-  @media (max-width: 720px) { .nav-links { display: none; } }
+  /* nav */
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+  nav { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  nav .wrap { display: flex; gap: 18px; align-items: center; height: 54px; overflow-x: auto; white-space: nowrap; }
+  nav b { font-family: var(--font-display); font-weight: 800; }
+  nav a { color: var(--muted); text-decoration: none; font-size: .9rem; }
+  nav a:hover { color: var(--fg); }
+  #back-to-app { color: var(--ok); font-weight: 600; }
 
-  /* ---- hero ---- */
-  .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--border); }
-  .hero::before {
-    content: ""; position: absolute; right: -160px; top: -160px; width: 520px; height: 520px;
-    border-radius: 50%; background: var(--accent); opacity: 0.18; filter: blur(8px);
-  }
-  .hero-in { padding-block: 64px 40px; position: relative; }
-  .eyebrow { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-soft); margin: 0 0 18px; }
-  .hero h1 { font-size: clamp(44px, 9vw, 92px); font-weight: 900; }
-  .hero h1 .pop { color: var(--accent-soft); }
-  .hero p.lede { font-size: clamp(17px, 2.4vw, 21px); color: var(--muted); max-width: 60ch; margin: 22px 0 0; }
-  .hero-cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; }
-  .btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14.5px; text-decoration: none; padding: 12px 20px; border-radius: 11px; border: 1px solid transparent; cursor: pointer; }
-  .btn-primary { background: var(--accent); color: #fff; }
-  .btn-primary:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
-  .btn-ghost { border-color: var(--border-strong); color: var(--fg); background: transparent; }
-  .btn-ghost:hover { background: var(--surface-2); }
+  /* hero + journey */
+  .hero { padding-block: 56px 40px; display: grid; gap: 28px; }
+  .hero h1 { font-size: clamp(2.3rem, 6vw, 4rem); font-weight: 800; }
+  .hero h1 span { color: var(--accent); }
+  .journey { display: grid; grid-template-columns: repeat(7, auto); align-items: center; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
+  .hop { min-width: 120px; padding: 14px 14px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: opacity .2s, border-color .2s, transform .2s; }
+  .hop b { display: block; font-family: var(--font-display); font-size: 1.05rem; }
+  .hop small { color: var(--muted); font-size: .8rem; display: block; }
+  .hop.off { opacity: .28; }
+  .hop.new { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; transform: translateY(-2px); }
+  .arr { color: var(--muted); font-family: var(--font-mono); }
+  .stepper { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stepper button, .btn { font: 600 .9rem var(--font-body); padding: 9px 14px; border-radius: 9px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--fg); cursor: pointer; }
+  .stepper button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .journey-note { color: var(--muted); min-height: 3.2em; }
 
-  /* ---- journey rail ---- */
-  .journey { margin-top: 46px; }
-  .journey-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-  .journey-head .h { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
-  .rail { display: flex; align-items: stretch; gap: 0; overflow-x: auto; padding-bottom: 8px; scrollbar-width: thin; }
-  .node { flex: 0 0 auto; display: flex; align-items: center; gap: 0; }
-  .node .stop {
-    width: 132px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-    padding: 14px 12px; text-align: center; cursor: pointer; transition: border-color .15s, transform .15s, background .15s;
-    text-decoration: none; color: inherit; display: block;
-  }
-  .node .stop:hover { border-color: var(--accent); transform: translateY(-2px); }
-  .node .stop[data-defense="true"] { background: linear-gradient(180deg, var(--accent-dim), transparent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-  .node .stop[data-final="true"] { border-color: color-mix(in srgb, var(--electric) 55%, var(--border)); }
-  .stop .num { font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
-  .stop[data-defense="true"] .num { color: var(--accent-soft); }
-  .stop .nm { font-weight: 700; font-size: 14px; margin-top: 6px; font-family: var(--font-display); }
-  .stop .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .link { width: 30px; height: 2px; background: var(--border-strong); flex: none; align-self: center; }
+  /* agenda */
+  .agenda { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .agenda div { padding: 14px; border-right: 1px solid var(--line); background: var(--surface); }
+  .agenda div:last-child { border-right: 0; }
+  .agenda .t { font: 500 .78rem var(--font-mono); color: var(--accent-soft); font-variant-numeric: tabular-nums; }
+  .agenda b { display: block; margin: 4px 0 2px; }
+  .agenda span { color: var(--muted); font-size: .86rem; }
 
-  /* ---- section scaffolding ---- */
-  section { padding-block: 56px; border-bottom: 1px solid var(--border); scroll-margin-top: 76px; }
-  .sec-eyebrow { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-soft); margin-bottom: 12px; }
-  .sec-title { font-size: clamp(28px, 5vw, 42px); font-weight: 800; }
-  .sec-intro { color: var(--muted); max-width: 64ch; margin-top: 14px; font-size: 17px; }
+  /* code blocks */
+  .code { position: relative; background: var(--code-bg); color: var(--code-fg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font: .86rem/1.55 var(--font-mono); overflow-x: auto; white-space: pre; }
+  .code .c { color: #8d8da3; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 600 .72rem var(--font-body); padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); background: #24243a; color: #ddd; cursor: pointer; }
 
-  /* ---- session plan ---- */
-  .plan-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 30px; }
-  .step { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 16px 15px; }
-  .step .k { font-family: var(--font-mono); font-size: 11px; color: var(--accent-soft); letter-spacing: 0.08em; }
-  .step .t { font-weight: 600; font-size: 14.5px; margin-top: 8px; }
-  .step .d { font-size: 12.5px; color: var(--muted); margin-top: 5px; }
-  @media (max-width: 860px) { .plan-grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 440px) { .plan-grid { grid-template-columns: 1fr; } }
+  /* steps */
+  .steps { display: grid; gap: 18px; }
+  .step { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 18px; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+  .step .num { font: 800 2.6rem/1 var(--font-display); color: var(--accent); }
+  .step .body { display: grid; gap: 14px; min-width: 0; }
+  .step .meta { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { font: 500 .78rem var(--font-mono); padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line-strong); color: var(--muted); }
+  .chip.add { color: var(--accent-soft); border-color: var(--accent); }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .two > * { min-width: 0; }
+  .see { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; display: grid; gap: 6px; }
+  .see li { margin-left: -6px; }
+  ul { margin: 0; padding-left: 20px; }
+  .done { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: .9rem; }
+  .step.is-done { border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+  .step.is-done .num { color: var(--ok); }
+  @media (max-width: 560px) { .step { grid-template-columns: 1fr; } }
 
-  /* ---- phase cards ---- */
-  .phases { display: flex; flex-direction: column; gap: 18px; margin-top: 32px; }
-  .phase {
-    display: grid; grid-template-columns: 56px 1fr; gap: 20px;
-    background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 24px;
-    scroll-margin-top: 80px;
-  }
-  .phase.core { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); background: linear-gradient(180deg, var(--accent-dim), transparent), var(--surface); }
-  .phase-badge { width: 56px; height: 56px; border-radius: 14px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 800; font-size: 22px; background: var(--surface-3); color: var(--accent-soft); border: 1px solid var(--border); }
-  .phase.core .phase-badge { background: var(--accent); color: #fff; border-color: transparent; }
-  .phase-final .phase-badge { color: var(--electric); }
-  .phase-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-  .phase-head h3 { font-size: 23px; font-weight: 800; }
-  .layer-tag { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; }
-  .tag-core { color: #fff; background: var(--accent); border-color: transparent; }
-  .phase p.what { color: var(--fg); margin: 12px 0 0; max-width: 64ch; font-weight: 500; }
-  .phase .detail { color: var(--muted); font-size: 14.5px; margin: 12px 0 0; max-width: 66ch; }
-  .meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 18px; font-size: 13px; }
-  .meta .m { display: flex; flex-direction: column; gap: 1px; }
-  .meta .m .lab { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
-  .meta .m .val { font-weight: 600; }
-  .meta .m .val.azure { color: var(--accent-soft); }
-  @media (max-width: 560px) { .phase { grid-template-columns: 1fr; gap: 14px; } }
+  /* matrix */
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font: 600 .74rem var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--surface-2); }
+  td { background: var(--surface); }
+  tr:last-child td { border-bottom: 0; }
+  .v { font-weight: 600; white-space: nowrap; }
+  .v.ok { color: var(--ok); } .v.bad { color: var(--bad); } .v.waf { color: var(--warn); }
+  td.hl { box-shadow: inset 0 0 0 2px var(--accent); }
 
-  /* ---- flow diagram ---- */
-  .diagram { margin-top: 18px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; overflow-x: auto; }
-  .diagram svg { display: block; width: 100%; min-width: 440px; height: auto; font-family: var(--font-body); }
-  .dg-box { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5; }
-  .dg-box.accent { fill: var(--accent-dim); stroke: var(--accent); }
-  .dg-box.app { fill: color-mix(in srgb, var(--electric) 16%, transparent); stroke: var(--electric); }
-  .dg-box.threat { fill: color-mix(in srgb, var(--danger) 14%, transparent); stroke: var(--danger); }
-  .dg-t { fill: var(--fg); font-weight: 600; }
-  .dg-s { fill: var(--muted); }
-  .dg-line { stroke: var(--border-strong); }
-  .dg-arrow { fill: var(--border-strong); }
-  .dg-badge-good { fill: var(--electric); }
-  .dg-badge-bad { fill: var(--danger); }
-  .dg-badge-txt { fill: #fff; font-weight: 700; }
+  /* decoder */
+  textarea { width: 100%; min-height: 170px; font: .82rem/1.5 var(--font-mono); background: var(--code-bg); color: var(--code-fg); border: 1px solid var(--line-strong); border-radius: 10px; padding: 12px; resize: vertical; }
+  .decoded { display: grid; gap: 12px; }
+  .ev { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 14px 16px; display: grid; gap: 8px; }
+  .ev-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; justify-content: space-between; }
+  .ev dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: .9rem; }
+  .ev dt { color: var(--muted); }
+  .ev dd { margin: 0; overflow-wrap: anywhere; }
+  .badge { font: 700 .75rem var(--font-mono); padding: 3px 9px; border-radius: 99px; }
+  .badge.block { background: color-mix(in srgb, var(--bad) 20%, transparent); color: var(--bad); }
+  .badge.detect { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+  .badge.match { background: var(--accent-dim); color: var(--accent-soft); }
+  .badge.pass { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .err { color: var(--bad); }
 
-  /* ---- code block ---- */
-  .code { position: relative; background: var(--code-bg); border: 1px solid var(--border); border-radius: 12px; margin-top: 16px; overflow: hidden; }
-  .code pre { margin: 0; padding: 16px 18px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; color: #e6e8f0; }
-  .code pre .c { color: #6f7486; }
-  .code pre .k { color: #9db2ff; }
-  .code pre .s { color: #ffc9ef; }
-  .code pre .n { color: #4fe0a0; }
-  .copy { position: absolute; top: 8px; right: 8px; background: var(--surface-3); color: var(--fg); border: 1px solid var(--border); border-radius: 7px; font-size: 11px; font-family: var(--font-mono); padding: 5px 9px; cursor: pointer; opacity: 0.85; }
-  .copy:hover { opacity: 1; border-color: var(--border-strong); }
-  .copy.ok { color: var(--electric); border-color: color-mix(in srgb, var(--electric) 50%, var(--border)); }
-
-  /* ---- waf demo tabs ---- */
-  .tabs { display: flex; gap: 8px; margin-top: 26px; flex-wrap: wrap; }
-  .tab { font-family: var(--font-body); font-weight: 600; font-size: 14px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; }
-  .tab[aria-selected="true"] { color: var(--fg); border-color: var(--accent); background: var(--accent-dim); }
-  .panel { margin-top: 18px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; align-items: start; }
-  @media (max-width: 760px) { .panel { grid-template-columns: 1fr; } }
-  .panel-note { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
-  .panel-note h4 { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
-  .panel-note p { color: var(--muted); font-size: 14.5px; margin: 0; }
-  .verdict { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 12px; font-weight: 500; padding: 5px 11px; border-radius: 999px; margin-bottom: 14px; }
-  .v-pass { color: var(--electric); background: color-mix(in srgb, var(--electric) 14%, transparent); }
-  .v-block { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
-
-  /* ---- compare table ---- */
-  .tbl-wrap { overflow-x: auto; margin-top: 24px; border: 1px solid var(--border); border-radius: 14px; }
-  table { border-collapse: collapse; width: 100%; min-width: 520px; font-size: 14px; }
-  th, td { text-align: left; padding: 13px 18px; border-bottom: 1px solid var(--border); }
-  thead th { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); background: var(--surface-2); }
-  tbody tr:last-child td { border-bottom: none; }
-  td.good { color: var(--electric); font-weight: 600; }
-  td.bad { color: var(--danger); font-weight: 600; }
-  .tnum { font-variant-numeric: tabular-nums; }
-
-  /* ---- callout ---- */
-  .callout { display: flex; gap: 14px; align-items: flex-start; background: var(--accent-dim); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); border-radius: 16px; padding: 22px 24px; margin-top: 30px; }
-  .callout .bar { width: 4px; align-self: stretch; border-radius: 4px; background: var(--accent); flex: none; }
-  .callout p { margin: 0; font-size: 16px; }
-  .callout strong { color: var(--accent-soft); }
-
-  footer { padding-block: 40px 56px; }
-  footer .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--faint); font-size: 13px; }
-  footer a { color: var(--muted); }
-
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
-  :focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; border-radius: 4px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 16px; display: grid; gap: 6px; align-content: start; }
+  .card .k { font: 600 .74rem var(--font-mono); color: var(--accent-soft); text-transform: uppercase; letter-spacing: .08em; }
+  .note { padding: 14px 16px; border-radius: 12px; background: var(--accent-dim); border: 1px solid var(--accent); }
+  footer { padding-block: 40px 60px; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--line); }
+  .num-tab { font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
 
-<nav class="nav">
-  <div class="wrap nav-in">
-    <div class="brand"><span class="dot"></span> Edge&nbsp;→&nbsp;App</div>
-    <div class="nav-links">
-      <a href="#journey">The journey</a>
-      <a href="#plan">The session</a>
-      <a href="#phases">Phases</a>
-      <a href="#waf">WAF demo</a>
-      <a href="#cleanup">Cleanup</a>
-    </div>
-    <button class="theme-btn" id="theme" aria-label="Toggle light and dark theme" title="Toggle theme">◐</button>
+<nav><div class="wrap">
+  <b>🛡️ Demo Web</b>
+  <a href="#start">Deploy</a><a href="#steps">Phases</a><a href="#expect">What to expect</a><a href="#investigate">Investigate</a>
+  <a href="#resources">Resources</a><a href="#cleanup">Cleanup</a>
+  <a id="back-to-app" href="/" hidden>← Back to the app console</a>
+</div></nav>
+
+<header class="wrap hero">
+  <div class="stack">
+    <span class="eyebrow">WAF lab · 60 minutes · Azure</span>
+    <h1>Cyber Security <span>Demo Web</span></h1>
+    <p class="lede">One deliberately vulnerable app behind a WAF and a DNS name, all deployed with one <code>terraform apply</code>. Then you switch the layers on one toggle at a time and watch the same attack go from <b>works</b> to <b>logged</b> to <b>blocked</b>.</p>
   </div>
-</nav>
 
-<header class="hero">
-  <div class="wrap hero-in">
-    <p class="eyebrow">Security for engineers · a hands-on Azure lab</p>
-    <h1>From the edge<br>to your <span class="pop">app</span></h1>
-    <p class="lede">Follow one request as it runs a gauntlet of defenses before it reaches your code. Five layers, each dropping a different class of threat — built as real Terraform you deploy, attack, and tear down.</p>
-    <div class="hero-cta">
-      <a class="btn btn-primary" href="#waf">Jump to the WAF demo →</a>
-      <a class="btn btn-ghost" href="#plan">What we'll do today</a>
+  <div class="stack">
+    <div class="stepper" role="group" aria-label="Show a lab step">
+      <button type="button" data-s="1" aria-pressed="true">Phase 1 · App</button>
+      <button type="button" data-s="2" aria-pressed="false">Phase 2 · WAF watches</button>
+      <button type="button" data-s="3" aria-pressed="false">Phase 3 · WAF blocks</button>
+      <button type="button" data-s="4" aria-pressed="false">Phase 4 · Custom rules</button>
     </div>
+    <div class="journey" aria-live="polite">
+      <div class="hop" id="j-user"><b>👤 User</b><small>browser · curl</small></div><span class="arr">→</span>
+      <div class="hop" id="j-dns"><b>🌐 DNS</b><small>*.cloudapp.azure.com → IP</small></div><span class="arr">→</span>
+      <div class="hop" id="j-waf"><b>🛡️ WAF</b><small>App Gateway WAF_v2</small></div><span class="arr">→</span>
+      <div class="hop" id="j-app"><b>🖥️ App</b><small>container · Python</small></div>
+    </div>
+    <p class="journey-note" id="j-note"></p>
+  </div>
 
-    <div class="journey" id="journey">
-      <div class="journey-head">
-        <span class="h">The journey of a request — tap a defense to jump to its phase</span>
-      </div>
-      <div class="rail" id="rail"><!-- rendered by script --></div>
-    </div>
+  <div class="agenda" aria-label="Session agenda">
+    <div><div class="t">00–03</div><b>Start deploy</b><span><code>terraform apply</code>, then listen</span></div>
+    <div><div class="t">03–15</div><b>Intro</b><span>The journey, while Azure builds</span></div>
+    <div><div class="t">15–22</div><b>Phase 1 · App</b><span>Break in 3 ways</span></div>
+    <div><div class="t">22–30</div><b>Phase 2 · Watch</b><span>Detection + first logs</span></div>
+    <div><div class="t">30–45</div><b>Phase 3 · Block</b><span>403, block, whitelist, geo, flood</span></div>
+    <div><div class="t">45–55</div><b>Phase 4 · Rules</b><span>Block, whitelist, flood + logs</span></div>
+    <div><div class="t">55–60</div><b>Destroy</b><span><code>terraform destroy</code></span></div>
   </div>
 </header>
 
-<main class="wrap">
-
-  <section id="plan">
-    <div class="sec-eyebrow">What we're going to do now</div>
-    <h2 class="sec-title">The session, in six moves</h2>
-    <p class="sec-intro">We stop talking and build it. Each team deploys a real Application Gateway with a WAF in front of an app that has no public IP, attacks it, watches the logs, then flips the WAF to blocking and attacks again.</p>
-    <div class="plan-grid" id="plan-grid"><!-- rendered by script --></div>
-  </section>
-
-  <section id="phases">
-    <div class="sec-eyebrow">The gauntlet</div>
-    <h2 class="sec-title">Five layers, five Terraform phases</h2>
-    <p class="sec-intro">Every phase is a self-contained project you can deploy and destroy on its own — each with a diagram of what the request meets there. Phase 2 — the WAF on Application Gateway — is the heart of the lab and works end to end.</p>
-    <div class="phases" id="phase-list"><!-- rendered by script --></div>
-    <div class="callout">
-      <div class="bar"></div>
-      <p><strong>One prefix per team.</strong> Pass <code>-var="prefix=team1"</code>, <code>team2</code>, … so resources never collide — and set <code>ARM_SUBSCRIPTION_ID</code> to a sandbox subscription first. Or deploy the lot with <code>./create-all.sh team1</code>. Everything bills by the hour: destroy it the same day.</p>
-    </div>
-  </section>
-
-  <section id="waf">
-    <div class="sec-eyebrow">Phase 2 · the centerpiece</div>
-    <h2 class="sec-title">The WAF reads the request itself</h2>
-    <p class="sec-intro">A network firewall asks <em>"which IP and port?"</em> A web application firewall asks <em>"what is this request actually trying to do?"</em> It reads the URL, headers, cookies and body and blocks known attack shapes — chiefly the OWASP Top 10. Start in Detection to learn real traffic, then switch to Prevention. Never block blind.</p>
-
-    <div class="tabs" role="tablist" aria-label="WAF mode">
-      <button class="tab" role="tab" id="tab-detect" aria-selected="true" aria-controls="p-detect">Round 1 · Detection</button>
-      <button class="tab" role="tab" id="tab-prevent" aria-selected="false" aria-controls="p-prevent">Round 2 · Prevention</button>
-    </div>
-
-    <div class="panel" id="p-detect" role="tabpanel" aria-labelledby="tab-detect">
-      <div>
-        <div class="code">
-          <button class="copy">copy</button>
-          <pre><span class="c"># deploy in Detection mode (log only)</span>
-<span class="k">terraform</span> apply -var=<span class="s">"prefix=team1"</span> -var=<span class="s">"waf_mode=Detection"</span>
-URL=$(<span class="k">terraform</span> output -raw app_url)
-
-<span class="c"># fire four attacks — all still return 200</span>
-<span class="k">curl</span> -i -G $URL --data-urlencode <span class="s">"id=1' OR '1'='1"</span>
-<span class="k">curl</span> -i -G $URL --data-urlencode <span class="s">"q=&lt;script&gt;alert(1)&lt;/script&gt;"</span>
-<span class="k">curl</span> -i --path-as-is <span class="s">"$URL/../../etc/passwd"</span>
-<span class="k">curl</span> -i -A <span class="s">"sqlmap/1.7"</span> $URL</pre>
-        </div>
-        <div class="code">
-          <button class="copy">copy</button>
-          <pre><span class="c"># then find yourself in the logs (Log Analytics · KQL)</span>
-AzureDiagnostics
-| <span class="k">where</span> Category == <span class="s">"ApplicationGatewayFirewallLog"</span>
-| <span class="k">project</span> TimeGenerated, clientIp_s, requestUri_s, ruleId_s, action_s
-| <span class="k">order by</span> TimeGenerated <span class="k">desc</span></pre>
-        </div>
-      </div>
-      <div class="panel-note">
-        <span class="verdict v-pass">● 200 · reaches the app</span>
-        <h4>See what would be blocked</h4>
-        <p>Every attack still succeeds, but each one is recorded with the rule ID that matched. That's the point of Detection: you learn real traffic without breaking anyone. Logs take a few minutes to appear.</p>
-      </div>
-    </div>
-
-    <div class="panel" id="p-prevent" role="tabpanel" aria-labelledby="tab-prevent" hidden>
-      <div>
-        <div class="code">
-          <button class="copy">copy</button>
-          <pre><span class="c"># flip one variable — only the WAF policy changes, in seconds</span>
-<span class="k">terraform</span> apply -var=<span class="s">"prefix=team1"</span> -var=<span class="s">"waf_mode=Prevention"</span>
-
-<span class="c"># rerun the Round 1 attacks → now 403 Forbidden, app never sees them</span>
-
-<span class="c"># rate limit: burst 150 requests, watch 200s turn to 403s</span>
-<span class="k">for</span> i <span class="k">in</span> $(seq 1 150); <span class="k">do</span>
-  <span class="k">curl</span> -s -o /dev/null -w <span class="s">"%{http_code}\n"</span> $URL
-<span class="k">done</span> | sort | uniq -c</pre>
-        </div>
-      </div>
-      <div class="panel-note">
-        <span class="verdict v-block">● 403 · blocked at the door</span>
-        <h4>Same attacks, stopped cold</h4>
-        <p>In Prevention the WAF logs <em>and</em> blocks. The injection, XSS, traversal and scanner probes get a 403 and never reach your code. The rate-limit rule caps each client at 100 req/min, so the burst flips to 403 once it crosses the line.</p>
-      </div>
-    </div>
-
-    <div class="tbl-wrap">
-      <table>
-        <thead><tr><th>&nbsp;</th><th>Detection</th><th>Prevention</th></tr></thead>
-        <tbody>
-          <tr><td>Response</td><td class="tnum">200</td><td class="tnum bad">403</td></tr>
-          <tr><td>Reaches the app</td><td class="good">Yes</td><td class="bad">No</td></tr>
-          <tr><td>Logged</td><td>Yes</td><td>Yes</td></tr>
-          <tr><td>Use it for</td><td>Learning traffic</td><td>Protecting</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="cleanup" style="border-bottom:none;">
-    <div class="sec-eyebrow">Wrap up</div>
-    <h2 class="sec-title">Destroy it, then talk about it</h2>
-    <p class="sec-intro">Always tear it down — the gateway bills by the hour. One command does every phase, then debrief the lesson that matters most.</p>
-    <div class="code" style="max-width:560px;">
-      <button class="copy">copy</button>
-      <pre><span class="c"># every phase you deployed, in one go</span>
-./destroy-all.sh team1
-
-<span class="c"># or a single phase</span>
-<span class="k">terraform</span> destroy -var=<span class="s">"prefix=team1"</span></pre>
-    </div>
-    <div class="callout">
-      <div class="bar"></div>
-      <p><strong>A WAF reduces risk. It does not replace validation and authorization in your code.</strong> No single control is the answer — the stack is. Learn the layer, and the cloud product is just a name.</p>
-    </div>
-  </section>
-</main>
-
-<footer class="wrap">
-  <div class="foot">
-    <span>Companion to the deck <strong style="color:var(--fg)">"From the Edge to Your App."</strong> Terraform lives in <code>lab/azure/</code>.</span>
-    <span>Azure first · azurerm ~&gt; 5.0 · AWS equivalents noted per phase</span>
+<section id="start"><div class="wrap stack">
+  <span class="eyebrow">Minute 0 · start the long deploy first</span>
+  <h2>Deploy everything, then listen</h2>
+  <p class="lede">Use <b>Azure Cloud Shell</b> (portal → <code>&gt;_</code> → Bash): Terraform and the Azure CLI are already there. The first apply takes <b>about 10 minutes</b>. Start it now and the intro talk covers the wait.</p>
+  <div class="code">git clone https://github.com/CyberstepsDE/waf-security.git
+cd waf-security/lab/terraform
+cp terraform.tfvars.example terraform.tfvars
+nano terraform.tfvars                    <span class="c"># set prefix = "yourteam" (2–11 lowercase, unique)</span>
+export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+terraform init
+terraform apply                          <span class="c"># type yes · ~10 min</span></div>
+  <p>When it finishes, Terraform prints your <code>app_url</code> (direct) and <code>waf_url</code> (through the gateway). Open the WAF URL. It's this app, and the <b>📘 Lab guide</b> button brings you back here.</p>
+  <div class="cards">
+    <div class="card"><span class="k">How every phase works</span><p>Edit one line in <code>terraform.tfvars</code>, run <code>terraform apply</code> (~1 min), and fire the same attacks again.</p></div>
+    <div class="card"><span class="k">Your toolbox</span><p><code>./lab.sh attack</code> fires 7 requests at both URLs. <code>./lab.sh urls</code>, <code>flood</code>, <code>myip</code> and <code>logs</code> are there too.</p></div>
+    <div class="card"><span class="k">Two URLs, on purpose</span><p>The <b>direct</b> URL never has protection. The <b>WAF</b> URL changes with every phase. Compare them.</p></div>
   </div>
-</footer>
+</div></section>
+
+<section id="steps"><div class="wrap stack">
+  <span class="eyebrow">The four phases</span>
+  <h2>One toggle at a time</h2>
+  <div class="steps">
+
+    <article class="step" id="step-1">
+      <div class="num">1</div>
+      <div class="body">
+        <h3>The app: everything is up, the WAF is off</h3>
+        <div class="meta"><span class="chip add">waf_enabled = false</span><span class="chip">the state right after the first apply</span></div>
+        <p>The gateway already sits in front of the app, but its WAF is switched off, so it forwards everything. The app has three classic bugs.</p>
+        <div class="two">
+          <div class="see"><b>Try it in the browser</b><ul>
+            <li>Open the WAF URL. Click <b>Fire</b> on SQL injection: every user's card shows up.</li>
+            <li>XSS: click <i>Open in new tab</i> and the alert pops.</li>
+            <li>Path traversal reads <code>/etc/passwd</code> off the server.</li>
+          </ul></div>
+          <div class="see"><b>Try it from the CLI</b>
+            <div class="code">./lab.sh attack
+curl -s "$(terraform output -raw waf_url)/user?id=1%27%20OR%20%271%27%3D%271" | grep "row(s)"</div>
+            <p>Expect <span class="v bad">💥 EXPLOITED</span> on both URLs.</p>
+          </div>
+        </div>
+        <p><b>Ask the room:</b> who would even notice this attack? (Nobody: the only record is the app's own log, <code>./lab.sh logs app</code>.)</p>
+        <label class="done"><input type="checkbox" id="done-1"> Done</label>
+      </div>
+    </article>
+
+    <article class="step" id="step-2">
+      <div class="num">2</div>
+      <div class="body">
+        <h3>WAF watches: Detection mode</h3>
+        <div class="meta"><span class="chip add">waf_enabled = true</span><span class="chip">waf_mode = "Detection"</span><span class="chip">apply ~1 min</span></div>
+        <div class="code"><span class="c"># terraform.tfvars</span>
+waf_enabled = true
+
+terraform apply</div>
+        <div class="two">
+          <div class="see"><b>What you'll see</b><ul>
+            <li>Attacks <b>still work</b>, on both URLs.</li>
+            <li>But wait ~3 min and run <code>./lab.sh logs</code>: every attack is there, with your IP, the URL, and the rule that caught it.</li>
+            <li>In the console, <i>What the app received</i> shows your real IP only in <code>X-Forwarded-For</code>.</li>
+          </ul></div>
+          <div class="see"><b>Why start in Detection?</b>
+            <p>Nobody switches a WAF to block on day one. You watch real traffic, find the rules that would block real users (false positives), tune them, and only then enforce.</p>
+          </div>
+        </div>
+        <label class="done"><input type="checkbox" id="done-2"> Done</label>
+      </div>
+    </article>
+
+    <article class="step" id="step-3">
+      <div class="num">3</div>
+      <div class="body">
+        <h3>WAF blocks: Prevention</h3>
+        <div class="meta"><span class="chip add">waf_mode = "Prevention"</span><span class="chip">takes effect ~1–2 min after apply</span></div>
+        <div class="code"><span class="c"># terraform.tfvars</span>
+waf_mode = "Prevention"
+
+terraform apply
+./lab.sh attack          <span class="c"># direct: 💥 · through the WAF: 🛡 403</span></div>
+        <p><b>The lesson hiding in "direct":</b> the direct URL is <b>still exploitable</b>. A WAF only protects traffic that goes through it. In production the app only accepts traffic from the gateway, and the code still gets fixed.</p>
+        <label class="done"><input type="checkbox" id="done-3"> Done</label>
+      </div>
+    </article>
+
+    <article class="step" id="step-4">
+      <div class="num">4</div>
+      <div class="body">
+        <h3>Custom rules: block, whitelist, geo, rate limit</h3>
+        <div class="meta"><span class="chip add">blocked_ips</span><span class="chip add">allowed_ips</span><span class="chip add">blocked_countries</span><span class="chip add">rate_limit_per_min</span><span class="chip add">block_scanners</span></div>
+        <p>Custom rules run <b>before</b> the managed rule set, lowest priority number first. Watch the 403s appear and disappear from your CLI.</p>
+        <p>Keep <code>waf_mode = "Prevention"</code>. Do these one at a time, with <code>terraform apply</code> after each edit:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Edit in terraform.tfvars</th><th>Then run</th><th>You should see</th></tr></thead>
+          <tbody>
+            <tr><td><code>blocked_ips = ["&lt;your IP&gt;/32"]</code><br><small>your IP: <code>./lab.sh myip</code></small></td><td><code>curl -i $(terraform output -raw waf_url)</code></td><td><span class="v waf">403 Forbidden</span> on <i>every</i> page, even the home page. The direct URL still works.</td></tr>
+            <tr><td><code>allowed_ips = ["&lt;your IP&gt;/32"]</code><br><small>keep the block in place</small></td><td><code>./lab.sh attack</code></td><td><span class="v ok">200</span> again. The whitelist runs first and wins. Your attacks are <span class="v bad">💥 exploited</span> too: an allowed IP skips <i>all</i> inspection.</td></tr>
+            <tr><td>Reset both to <code>[]</code>, then <code>blocked_countries = ["DE"]</code><br><small>(the class's country)</small></td><td>open the WAF URL</td><td><span class="v waf">403</span> for everyone in the room.</td></tr>
+            <tr><td>Reset, then <code>rate_limit_per_min = 10</code></td><td><code>./lab.sh flood</code> or the Flood button</td><td>~10 × <span class="v ok">200</span>, then <span class="v waf">403</span> for the rest of the minute.</td></tr>
+            <tr><td><code>block_scanners = true</code> (default)</td><td><code>curl -i -A "sqlmap/1.8" $(terraform output -raw waf_url)</code></td><td><span class="v waf">403</span> from the User-Agent alone. Set it to <code>false</code> and the same request gets 200.</td></tr>
+          </tbody>
+        </table></div>
+        <label class="done"><input type="checkbox" id="done-4"> Done</label>
+      </div>
+    </article>
+  </div>
+</div></section>
+
+<section id="expect"><div class="wrap stack">
+  <span class="eyebrow">Cheat sheet</span>
+  <h2>What you should see</h2>
+  <p class="lede">Each row is one button in the app's attack console (or one line of <code>./lab.sh attack</code>). Click a phase at the top to highlight its column.</p>
+  <div class="tbl"><table id="matrix">
+    <thead><tr><th>Request</th><th>Phase 1<br>WAF off</th><th>Phase 2<br>via WAF · Detection</th><th>Phase 3<br>via WAF · Prevention</th><th>Any phase<br>direct URL</th><th>Phase 4<br>custom rules on</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</div></section>
+
+<section id="investigate"><div class="wrap stack">
+  <span class="eyebrow">Investigate</span>
+  <h2>Read the logs: who, what, which rule, what happened</h2>
+  <p class="lede">From phase 2 on, the gateway writes two logs to Log Analytics. Logs arrive <b>2–5 minutes</b> after the request, so fire first and look a bit later.</p>
+
+  <div class="cards">
+    <div class="card"><span class="k">Access log</span><p>Every request through the gateway: client IP, method, URL, user agent, <b>status code</b> (200 passed, 403 blocked), time taken.</p></div>
+    <div class="card"><span class="k">Firewall log</span><p>Every WAF decision: which <b>rule ID</b> matched, what part of the request it matched, and the action (<code>Matched</code>, then <code>Detected</code> or <code>Blocked</code>).</p></div>
+    <div class="card"><span class="k">The join</span><p>Both carry the same <code>transactionId</code>. Take one from the firewall log and <code>./lab.sh logs trace &lt;TxId&gt;</code> shows that request's whole story.</p></div>
+    <div class="card"><span class="k">The app log</span><p><code>./lab.sh logs app</code> shows what actually reached the container. A blocked request isn't there. That's the proof.</p></div>
+  </div>
+
+  <h3>From the shell</h3>
+  <div class="code">./lab.sh logs              <span class="c"># WAF decisions: IP, URL, rule, action, matched text</span>
+./lab.sh logs access       <span class="c"># every request + status code</span>
+./lab.sh logs top          <span class="c"># which IPs attacked most, with which rules</span>
+./lab.sh logs trace &lt;TxId&gt; <span class="c"># one request, end to end</span>
+./lab.sh logs app          <span class="c"># what reached the app itself</span>
+OUT=json ./lab.sh logs     <span class="c"># JSON → paste into the decoder below</span></div>
+
+  <h3>In the portal (Log Analytics → Logs)</h3>
+  <p><code>./lab.sh urls</code> prints a direct link to your workspace. Paste a query and press Run.</p>
+  <div class="code">AzureDiagnostics
+| where Category == "ApplicationGatewayFirewallLog"
+| project TimeGenerated, clientIp_s, requestUri_s, ruleId_s, action_s, Message, details_data_s, transactionId_g
+| order by TimeGenerated desc</div>
+  <div class="code">AzureDiagnostics
+| where Category == "ApplicationGatewayAccessLog"
+| summarize requests=count(), blocked=countif(httpStatus_d == 403) by clientIP_s
+| order by blocked desc</div>
+
+  <div class="note"><b>How a block decision reads:</b> the default rule set scores requests. Each rule that matches adds points and logs a <code>Matched</code> row (e.g. 942100 SQLi). When the total reaches the threshold, rule <b>949110</b> logs the verdict: <code>Blocked</code> in Prevention, <code>Detected</code> in Detection. Custom rules (<code>AllowListedIps</code>, <code>BlockListedIps</code>, <code>BlockCountries</code>, <code>RateLimitPerIp</code>, <code>BlockScanners</code>) show up by name and act immediately.</div>
+
+  <h3>Log decoder</h3>
+  <p>Paste rows from <code>OUT=json ./lab.sh logs</code>, or a JSON row from the portal. It explains each one in plain words. The box starts with example rows (not your data). Check the <b>When</b> line: logs keep every past decision, so a block from an earlier exercise still shows up after you turn the rule off.</p>
+  <textarea id="dec-in" aria-label="Log rows as JSON"></textarea>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="dec-go">Decode ▶</button><button class="btn" type="button" id="dec-clear">Clear</button></div>
+  <div class="decoded" id="dec-out"></div>
+
+  <h3>Rule ID families</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Rule IDs</th><th>Catches</th><th>In this lab</th></tr></thead>
+    <tbody id="rule-rows"></tbody>
+  </table></div>
+</div></section>
+
+<section id="resources"><div class="wrap stack">
+  <span class="eyebrow">What gets built</span>
+  <h2>Resources, and what each one is for</h2>
+  <p class="lede">Everything lives in one resource group, <code>&lt;prefix&gt;-waflab-rg</code>, so cleanup is one command. Prices are rough West Europe pay-as-you-go.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Resource</th><th>Phase it matters</th><th>Why it's there</th><th class="num-tab">≈ cost</th></tr></thead>
+    <tbody>
+      <tr><td>Container Instance <code>&lt;prefix&gt;-app</code></td><td>1</td><td>The vulnerable app (stdlib Python on <code>azurelinux/base/python</code>), 0.5 vCPU / 0.5 GB, public name <code>*.azurecontainer.io</code></td><td class="num-tab">$0.02/h</td></tr>
+      <tr><td>Virtual network + <code>appgw-subnet</code></td><td>1</td><td>App Gateway must live in a subnet. Nothing else uses it.</td><td class="num-tab">free</td></tr>
+      <tr><td>Public IP (Standard) + DNS label</td><td>1</td><td>The gateway's front door. Its free Azure DNS name <code>*.cloudapp.azure.com</code> is the "DNS" layer</td><td class="num-tab">$0.005/h</td></tr>
+      <tr><td>Application Gateway <b>WAF_v2</b></td><td>2</td><td>L7 reverse proxy hosting the WAF. Autoscale 0–2, so idle costs only the fixed fee</td><td class="num-tab">$0.44/h</td></tr>
+      <tr><td>WAF policy</td><td>2–3</td><td>Microsoft Default Rule Set 2.1 + custom rules, each one a toggle in terraform.tfvars</td><td class="num-tab">incl.</td></tr>
+      <tr><td>Log Analytics workspace + diagnostic setting</td><td>2</td><td>Access log + firewall log, queryable with KQL</td><td class="num-tab">~ cents</td></tr>
+          </tbody>
+  </table></div>
+  <p><b>Per team: about $0.50/hour</b>, and nearly all of that is the gateway. A 1-hour class of 10 teams costs roughly $5–8. We picked App Gateway over Front Door because Front Door only gets managed (OWASP-style) rules on its Premium tier, and policy changes take longer to propagate there.</p>
+</div></section>
+
+<section id="cleanup"><div class="wrap stack">
+  <span class="eyebrow">Last 5 minutes</span>
+  <h2>Destroy it before you leave</h2>
+  <div class="code">terraform destroy     <span class="c"># removes the resource group, the A record, everything (~5 min)</span></div>
+  <p>The gateway bills about $0.45 every hour it exists, used or not. Check the portal: <code>&lt;prefix&gt;-waflab-rg</code> should be gone.</p>
+  <div class="note"><b>The one lesson.</b> A WAF reduces risk. It doesn't fix the code: the SQL injection is still there, and the direct URL proves it. Layers buy you time and visibility. Validation and authorization in your code are still the real fix.</div>
+</div></section>
+
+<footer><div class="wrap">Cyber Security Demo Web · WAF lab · Terraform in <code>lab/terraform/</code> · the app is deliberately vulnerable and holds only fake data.</div></footer>
 
 <script>
-  "use strict";
-
-  // ---- theme toggle (per-viewer convenience) ----
-  (function () {
-    var root = document.documentElement, key = "edge2app-theme";
-    try { var saved = localStorage.getItem(key); if (saved) root.setAttribute("data-theme", saved); } catch (e) {}
-    document.getElementById("theme").addEventListener("click", function () {
-      var cur = root.getAttribute("data-theme");
-      var isDark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-      var next = isDark ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      try { localStorage.setItem(key, next); } catch (e) {}
-    });
-  })();
-
-  var esc = function (s) { return String(s).replace(/[&<>\"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); };
-
-  // ---- data ----
-  var STOPS = [
-    { n: "", nm: "User", sub: "", defense: false },
-    { n: "01", nm: "DNS + CDN", sub: "edge", defense: true, target: "phase-1" },
-    { n: "02", nm: "WAF", sub: "reads HTTP", defense: true, target: "phase-2" },
-    { n: "03", nm: "Load balancer", sub: "L4 / L7", defense: true, target: "phase-3" },
-    { n: "04", nm: "API gateway", sub: "auth + limits", defense: true, target: "phase-4" },
-    { n: "05", nm: "Your app", sub: "no public IP", defense: false, final: true, target: "phase-5" }
-  ];
-
-  var PLAN = [
-    { k: "MOVE 1", t: "Deploy", d: "terraform apply in Detection mode" },
-    { k: "MOVE 2", t: "Attack", d: "curl SQLi, XSS, traversal, scanner" },
-    { k: "MOVE 3", t: "Read logs", d: "find every hit in Log Analytics" },
-    { k: "MOVE 4", t: "Prevent", d: "flip one var, attack again → 403" },
-    { k: "MOVE 5", t: "Rate limit", d: "burst traffic, watch 200s turn 403" },
-    { k: "MOVE 6", t: "Destroy", d: "terraform destroy, debrief" }
-  ];
-
-  var PHASES = [
-    { id: "phase-1", num: "1", layer: "Layer 1 · the edge", title: "DNS + CDN",
-      what: "DNS turns your name into an address; the CDN caches content near the user and hides your origin's real address, so most traffic never reaches you.",
-      detail: "The lookup resolves your name to the Front Door edge, not your server. Front Door answers from a point-of-presence near the user and only forwards cache misses to your origin — whose real address never appears in public DNS.",
-      azure: "Azure Front Door + DNS", aws: "Route 53 + CloudFront", time: "~3–5 min", cost: "pennies/hr",
-      cmd: "cd phase-1-dns-cdn\nterraform apply -var=\"prefix=team1\"",
-      flow: [ { t: "User" }, { t: "DNS", s: "name → IP", k: "accent" }, { t: "Front Door", s: "CDN edge", k: "accent", badge: { t: "cache", k: "good" } }, { t: "Origin", s: "hidden" } ] },
-
-    { id: "phase-2", num: "2", layer: "Layer 2 · the WAF", title: "WAF on Application Gateway", core: true,
-      what: "The centerpiece. An L7 load balancer hosting a WAF policy — OWASP 3.2 rules plus custom scanner and rate-limit rules — in front of a private container app with no public IP.",
-      detail: "The gateway reads the full HTTP request and matches it against OWASP rules plus your own. A hit is blocked with 403 in Prevention (or just logged in Detection); clean traffic is forwarded to the app's private IP. Every decision is mirrored to Log Analytics.",
-      azure: "App Gateway WAF_v2", aws: "AWS WAF + ALB", time: "~6–10 min", cost: "~$0.45/hr",
-      cmd: "cd phase-2-waf-appgw\nterraform apply -var=\"prefix=team1\" \\\n  -var=\"waf_mode=Detection\"",
-      flow: [ { t: "curl", s: "attacker", k: "threat" }, { t: "App Gateway", s: "WAF_v2 · L7", k: "accent", badge: { t: "403", k: "bad" } }, { t: "Private app", s: "no public IP", k: "app" } ] },
-
-    { id: "phase-3", num: "3", layer: "Layer 3 · distribution", title: "Load Balancer (L4)",
-      what: "Spreads traffic across healthy backends by IP and port, and skips any that fail — fast and simple, but blind to what the request contains. The L7 flavor that understands HTTP is Phase 2.",
-      detail: "An L4 rule forwards port 80 across a pool of healthy backends, chosen by IP and port — it never reads the HTTP payload. The health probe drops any instance that stops answering, so traffic skips a dead box without a blip.",
-      azure: "Azure Load Balancer", aws: "Network Load Balancer", time: "~3–5 min", cost: "pennies/hr",
-      cmd: "cd phase-3-load-balancer\nterraform apply -var=\"prefix=team1\"",
-      flow: [ { t: "Client" }, { t: "Load Balancer", s: "L4 · IP:port", k: "accent" }, { t: "app-0 / app-1", s: "health-probed", k: "app" } ] },
-
-    { id: "phase-4", num: "4", layer: "Layer 4 · the front desk", title: "API Gateway",
-      what: "Checks who you are (keys and tokens) and how much you can call (rate limits and quotas), behind one watched door. Here: API Management on the Consumption tier.",
-      detail: "The gateway checks the subscription key before anything reaches the backend — no key is a 401. A rate-limit policy caps each caller (5/min in the lab); the one over the line gets a 429. One watched door, with metrics and logs in a single place.",
-      azure: "Azure API Management", aws: "Amazon API Gateway", time: "~5–10 min", cost: "pay/call",
-      cmd: "cd phase-4-api-gateway\nterraform apply -var=\"prefix=team1\"",
-      flow: [ { t: "Client", s: "+ API key" }, { t: "API Management", s: "auth + limits", k: "accent", badge: { t: "401 / 429", k: "bad" } }, { t: "Backend", s: "service" } ] },
-
-    { id: "phase-5", num: "5", layer: "The destination", title: "The private app", final: true,
-      what: "Your code — a container with no public IP, in a private subnet. The easiest way around a WAF is to skip it, so the app never gets its own public door.",
-      detail: "The app holds a private IP inside the VNet and has no public endpoint or DNS name. The only path to it is from inside the network — exactly where the gateway in Phase 2 sits. There is nothing on the internet to attack directly.",
-      azure: "Container Instances", aws: "Private subnet, no IGW", time: "~1–2 min", cost: "pennies/hr",
-      cmd: "cd phase-5-private-app\nterraform apply -var=\"prefix=team1\"",
-      flow: [ { t: "Internet", s: "no way in", k: "threat", badge: { t: "blocked", k: "bad" } }, { t: "Private subnet", s: "VNet only" }, { t: "App", s: "private IP", k: "app" } ] }
-  ];
-
-  // ---- flow diagram generator ----
-  function flowSVG(nodes) {
-    var bw = 120, bh = 52, gap = 46, sx = 10, by = 42, cy = by + bh / 2, H = 116;
-    var W = sx * 2 + nodes.length * bw + (nodes.length - 1) * gap;
-    var o = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="request flow for this layer" preserveAspectRatio="xMidYMid meet">';
-    nodes.forEach(function (n, i) {
-      var x = sx + i * (bw + gap), cx = x + bw / 2;
-      if (i < nodes.length - 1) {
-        var nx = sx + (i + 1) * (bw + gap), a1 = x + bw + 5, a2 = nx - 9;
-        o += '<line class="dg-line" x1="' + a1 + '" y1="' + cy + '" x2="' + a2 + '" y2="' + cy + '" stroke-width="1.6"/>';
-        o += '<polygon class="dg-arrow" points="' + a2 + ',' + cy + ' ' + (a2 - 8) + ',' + (cy - 4.5) + ' ' + (a2 - 8) + ',' + (cy + 4.5) + '"/>';
-      }
-      if (n.badge) {
-        var t = n.badge.t, pw = t.length * 7 + 18, px = cx - pw / 2;
-        o += '<rect class="dg-badge-' + (n.badge.k || "good") + '" x="' + px.toFixed(1) + '" y="6" width="' + pw + '" height="20" rx="10"/>';
-        o += '<text class="dg-badge-txt" x="' + cx + '" y="20" text-anchor="middle" font-size="11">' + esc(t) + "</text>";
-      }
-      o += '<rect class="dg-box ' + (n.k || "") + '" x="' + x + '" y="' + by + '" width="' + bw + '" height="' + bh + '" rx="11"/>';
-      o += '<text class="dg-t" x="' + cx + '" y="' + (n.s ? by + 22 : by + 30) + '" text-anchor="middle" font-size="13.5">' + esc(n.t) + "</text>";
-      if (n.s) o += '<text class="dg-s" x="' + cx + '" y="' + (by + 38) + '" text-anchor="middle" font-size="10.5">' + esc(n.s) + "</text>";
-    });
-    return o + "</svg>";
+// ---- journey stepper ------------------------------------------------------
+const NOTES = {
+  1: "Phase 1: the gateway is there but its WAF is off, so it's just a pipe. Attacks land, and nobody logs anything.",
+  2: "Phase 2: the WAF reads and logs every attack, but still lets them through (Detection).",
+  3: "Phase 3: same path. The WAF now answers attacks itself with a 403. The app never sees them.",
+  4: "Phase 4: your own rules run first: block an IP, whitelist one, block a country, cap requests per minute."
+};
+const ON = {1: ["user","dns","app"], 2: ["user","dns","waf","app"], 3: ["user","dns","waf","app"], 4: ["user","dns","waf","app"]};
+const NEW = {1: "app", 2: "waf", 3: "waf", 4: "waf"};
+const COLS = {1: [1], 2: [2], 3: [3, 4], 4: [5]};
+function showStep(s) {
+  document.querySelectorAll(".stepper button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s == s));
+  for (const h of ["user","dns","waf","app"]) {
+    const el = document.getElementById("j-" + h);
+    el.classList.toggle("off", !ON[s].includes(h));
+    el.classList.toggle("new", NEW[s] === h);
   }
+  document.getElementById("j-note").textContent = NOTES[s];
+  document.querySelectorAll("#matrix td").forEach(td => td.classList.toggle("hl", COLS[s].includes(td.cellIndex)));
+}
+document.querySelectorAll(".stepper button").forEach(b => b.addEventListener("click", () => showStep(+b.dataset.s)));
 
-  // ---- render journey rail ----
-  (function () {
-    var html = "";
-    STOPS.forEach(function (s, i) {
-      var tag = s.target ? "a" : "div", href = s.target ? ' href="#' + s.target + '"' : "";
-      html += '<div class="node"><' + tag + ' class="stop"' + href + ' data-defense="' + !!s.defense + '" data-final="' + !!s.final + '">';
-      html += '<div class="num">' + (s.n || "·") + "</div><div class=\"nm\">" + esc(s.nm) + "</div>";
-      if (s.sub) html += '<div class="sub">' + esc(s.sub) + "</div>";
-      html += "</" + tag + "></div>";
-      if (i < STOPS.length - 1) html += '<div class="link"></div>';
-    });
-    document.getElementById("rail").innerHTML = html;
-  })();
+// ---- expectation matrix -----------------------------------------------------
+const X = { ok: ["ok", "✅ 200 works"], ex: ["bad", "💥 200 exploited"], exl: ["bad", "💥 200 exploited + logged"],
+            reach: ["ok", "200 reaches app"], reachl: ["ok", "200 reaches app + logged"], blk: ["waf", "🛡 403 WAF"] };
+const ROWS = [
+  ["Normal visit · /user?id=1",               "ok","ok","ok","ok","ok"],
+  ["Normal search · /search?q=running shoes", "ok","ok","ok","ok","ok"],
+  ["SQL injection · id=1' OR '1'='1",          "ex","exl","blk","ex","blk"],
+  ["XSS · q=<script>alert('hacked')<\/script>", "ex","exl","blk","ex","blk"],
+  ["Path traversal · name=../../etc/passwd",   "ex","exl","blk","ex","blk"],
+  ["Command injection · q=; cat /etc/passwd",  "reach","reachl","blk","reach","blk"],
+  ["Scanner · User-Agent: sqlmap (CLI only)",  "reach","reachl","blk","reach","blk"],
+  ["Flood · 150 requests (limit 10/min)",       "ok","ok","ok","ok","blk"],
+  ["blocked_ips = [your IP] · any page",       "ok","ok","ok","ok","blk"],
+];
+const tb = document.querySelector("#matrix tbody");
+for (const [name, ...cells] of ROWS) {
+  const tr = document.createElement("tr");
+  const th = document.createElement("td"); th.textContent = name; tr.appendChild(th);
+  for (const c of cells) { const td = document.createElement("td"); td.className = "v " + X[c][0]; td.textContent = X[c][1]; tr.appendChild(td); }
+  tb.appendChild(tr);
+}
+tb.rows[7].cells[5].textContent = "🛡 403 after ~10";
 
-  // ---- render session plan ----
-  document.getElementById("plan-grid").innerHTML = PLAN.map(function (p) {
-    return '<div class="step"><div class="k">' + esc(p.k) + '</div><div class="t">' + esc(p.t) + '</div><div class="d">' + esc(p.d) + "</div></div>";
-  }).join("");
+// ---- rule families (Microsoft Default Rule Set 2.1, CRS-based) --------------
+const RULES = [
+  ["920xxx", "Protocol enforcement: malformed requests, missing headers, a numeric IP as the Host", "Can fire when you browse by raw IP"],
+  ["921xxx", "Protocol attacks: request smuggling, header injection", ""],
+  ["930xxx", "Local file inclusion / path traversal (930100, 930110, 930120)", "../../etc/passwd"],
+  ["931xxx", "Remote file inclusion", ""],
+  ["932xxx", "Remote command execution: Unix/Windows shell syntax (932100, 932105, 932160)", "; cat /etc/passwd"],
+  ["933xxx", "PHP injection", ""],
+  ["941xxx", "Cross-site scripting (941100 libinjection, 941110 script tag, 941160)", "<script>alert('hacked')<\/script>"],
+  ["942xxx", "SQL injection (942100 libinjection, 942130 tautology, 942440 comments)", "1' OR '1'='1"],
+  ["944xxx", "Java attacks, incl. Log4Shell-style payloads", ""],
+  ["949110", "Anomaly score threshold reached: the verdict row (Blocked / Detected)", "Every blocked attack"],
+  ["99xxxxx", "Microsoft Threat Intelligence rules (MS-ThreatIntel-*)", ""],
+  ["Names", "Your custom rules: AllowListedIps, BlockListedIps, BlockCountries, BlockScanners, RateLimitPerIp", "phase 3 toggles"],
+];
+const rr = document.getElementById("rule-rows");
+for (const r of RULES) { const tr = document.createElement("tr"); for (const c of r) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); } rr.appendChild(tr); }
 
-  // ---- render phases ----
-  document.getElementById("phase-list").innerHTML = PHASES.map(function (p) {
-    var cls = "phase" + (p.core ? " core" : "") + (p.final ? " phase-final" : "");
-    var tags = '<span class="layer-tag">' + esc(p.layer) + "</span>";
-    if (p.core) tags += '<span class="layer-tag tag-core">core lab</span>';
-    var lines = p.cmd.split("\n").map(function (ln) {
-      if (ln.trim().indexOf("#") === 0) return '<span class="c">' + esc(ln) + "</span>";
-      return esc(ln).replace(/^(cd|terraform)\b/, '<span class="k">$1</span>').replace(/(&quot;[^&]*?&quot;)/g, '<span class="s">$1</span>');
-    }).join("\n");
-    return '<article class="phase ' + cls + '" id="' + p.id + '">' +
-      '<div class="phase-badge">' + p.num + "</div>" +
-      '<div><div class="phase-head"><h3>' + esc(p.title) + "</h3>" + tags + "</div>" +
-      '<p class="what">' + esc(p.what) + "</p>" +
-      '<div class="diagram">' + flowSVG(p.flow) + "</div>" +
-      '<p class="detail">' + esc(p.detail) + "</p>" +
-      '<div class="meta">' +
-        '<div class="m"><span class="lab">Azure</span><span class="val azure">' + esc(p.azure) + "</span></div>" +
-        '<div class="m"><span class="lab">AWS equivalent</span><span class="val">' + esc(p.aws) + "</span></div>" +
-        '<div class="m"><span class="lab">Deploy time</span><span class="val">' + esc(p.time) + "</span></div>" +
-        '<div class="m"><span class="lab">Cost running</span><span class="val">' + esc(p.cost) + "</span></div>" +
-      "</div>" +
-      '<div class="code"><button class="copy">copy</button><pre>' + lines + "</pre></div>" +
-      "</div></article>";
-  }).join("");
+function explainRule(id) {
+  id = String(id || "");
+  if (!id) return "";
+  if (/^[A-Za-z]/.test(id)) return ({
+    AllowListedIps: "Custom rule (allowed_ips): whitelisted IP, so every other rule was skipped.",
+    BlockListedIps: "Custom rule (blocked_ips): this client IP is on the block list.",
+    BlockCountries: "Custom rule (blocked_countries): the client IP geolocates to a blocked country.",
+    BlockScanners: "Custom rule (block_scanners): the User-Agent looks like an attack tool.",
+    RateLimitPerIp: "Custom rule (rate_limit_per_min): too many requests per minute from this IP."})[id] || "A custom rule you added.";
+  if (id === "949110") return "The verdict: the anomaly score crossed the threshold.";
+  for (const [fam, what] of RULES) if (/^\d{3}xxx$/.test(fam) && id.startsWith(fam.slice(0, 3))) return what.split(" (")[0] + ".";
+  if (id.startsWith("99")) return "Microsoft Threat Intelligence rule.";
+  return "Managed rule " + id + ".";
+}
 
-  // ---- WAF tabs ----
-  (function () {
-    var tabs = [document.getElementById("tab-detect"), document.getElementById("tab-prevent")];
-    var panels = { "tab-detect": document.getElementById("p-detect"), "tab-prevent": document.getElementById("p-prevent") };
-    tabs.forEach(function (t) {
-      t.addEventListener("click", function () {
-        tabs.forEach(function (x) { x.setAttribute("aria-selected", x === t ? "true" : "false"); });
-        Object.keys(panels).forEach(function (id) { panels[id].hidden = (id !== t.id); });
-      });
-    });
-  })();
-
-  // ---- copy buttons ----
-  document.addEventListener("click", function (e) {
-    var btn = e.target.closest(".copy");
-    if (!btn) return;
-    var pre = btn.parentElement.querySelector("pre");
-    var text = pre ? pre.innerText : "";
-    var done = function () { btn.textContent = "copied"; btn.classList.add("ok"); setTimeout(function () { btn.textContent = "copy"; btn.classList.remove("ok"); }, 1400); };
-    try {
-      navigator.clipboard.writeText(text).then(done, function () {
-        var r = document.createRange(); r.selectNodeContents(pre);
-        var sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); done();
-      });
-    } catch (err) {
-      var r2 = document.createRange(); r2.selectNodeContents(pre);
-      var s2 = getSelection(); s2.removeAllRanges(); s2.addRange(r2); done();
+// ---- log decoder -----------------------------------------------------------
+const SAMPLE = [
+  {"Time":"10:42:17","ClientIp":"203.0.113.24","Uri":"/user?id=1%27%20OR%20%271%27%3D%271","Rule":"942100","Action":"Matched","Message":"SQL Injection Attack Detected via libinjection","Matched":"Matched Data: s&sos found within ARGS:id: 1' OR '1'='1","TxId":"7d3f6a1c-2b1e-4f0a-9c55-0e8a2d1b9f10"},
+  {"Time":"10:42:17","ClientIp":"203.0.113.24","Uri":"/user?id=1%27%20OR%20%271%27%3D%271","Rule":"949110","Action":"Blocked","Message":"Mandatory rule. Cannot be disabled. Inbound Anomaly Score Exceeded (Total Score: 10)","Matched":"","TxId":"7d3f6a1c-2b1e-4f0a-9c55-0e8a2d1b9f10"},
+  {"Time":"10:44:02","ClientIp":"203.0.113.24","Uri":"/api/ping?flood=97","Rule":"RateLimitPerIp","Action":"Blocked","Message":"","Matched":"","TxId":"c19e0b77-5a2d-4e3b-8f41-6b2a7e9d3c08"}
+];
+const pick = (o, ...keys) => { for (const k of keys) { const v = k.split(".").reduce((a, p) => a && a[p], o); if (v !== undefined && v !== null && v !== "") return v; } return ""; };
+function rowsFrom(text) {
+  let j = JSON.parse(text);
+  if (j && j.tables) { const t = j.tables[0]; j = t.rows.map(r => Object.fromEntries(t.columns.map((c, i) => [c.name, r[i]]))); }
+  if (!Array.isArray(j)) j = [j];
+  return j;
+}
+function decode() {
+  const out = document.getElementById("dec-out"); out.textContent = "";
+  let rows;
+  try { rows = rowsFrom(document.getElementById("dec-in").value); }
+  catch (e) { out.innerHTML = '<p class="err">That isn\'t valid JSON. Paste the output of <code>OUT=json ./lab.sh logs</code>, or one row copied from the portal.</p>'; return; }
+  for (const r of rows.slice(0, 50)) {
+    const ip = pick(r, "ClientIp", "clientIp_s", "clientIP_s", "clientIp", "properties.clientIp", "properties.clientIP");
+    let uri = pick(r, "Uri", "requestUri_s", "requestUri", "properties.requestUri");
+    try { uri = decodeURIComponent(uri); } catch (e) {}
+    const rule = pick(r, "Rule", "ruleId_s", "ruleId", "properties.ruleId");
+    const action = pick(r, "Action", "action_s", "action", "properties.action");
+    const status = pick(r, "Status", "httpStatus_d", "httpStatus", "properties.httpStatus");
+    const msg = pick(r, "Message", "message", "properties.message");
+    const data = pick(r, "Matched", "details_data_s", "properties.details.data");
+    const tx = pick(r, "TxId", "transactionId_g", "transactionId", "properties.transactionId");
+    const time = pick(r, "Time", "TimeGenerated", "timeStamp", "time");
+    const method = pick(r, "Method", "httpMethod_s");
+    const a = String(action).toLowerCase();
+    const [cls, label] = a === "blocked" ? ["block", "BLOCKED"] : a === "detected" ? ["detect", "DETECTED (not blocked)"]
+      : a === "matched" ? ["match", "RULE MATCHED"] : status == 403 ? ["block", "403 BLOCKED"] : status ? ["pass", status + " PASSED"] : ["match", action || "EVENT"];
+    let story;
+    if (a === "matched") story = `Rule ${rule} matched. It adds to the request's anomaly score but isn't the verdict on its own. Look for the 949110 row with the same transaction ID.`;
+    else if (a === "blocked") story = `The WAF answered with 403. This request never reached the app.`;
+    else if (a === "detected") story = `This would have been blocked, but the WAF is in Detection mode, so the app received it.`;
+    else if (status) story = status == 403 ? "The gateway returned 403. Check the firewall log for this transaction ID to see why." : `The gateway forwarded it and returned ${status}.`;
+    else story = "";
+    const ev = document.createElement("div"); ev.className = "ev";
+    ev.innerHTML = `<div class="ev-head"><b></b><span class="badge ${cls}"></span></div><p class="story"></p><dl></dl>`;
+    ev.querySelector("b").textContent = `${method ? method + " " : ""}${uri || "(no URL)"}`;
+    ev.querySelector(".badge").textContent = label;
+    ev.querySelector(".story").textContent = story;
+    const dl = ev.querySelector("dl");
+    for (const [k, v] of [["When", time], ["From IP", ip], ["Rule", rule && `${rule}: ${explainRule(rule)}`], ["Message", msg], ["Matched on", data], ["Transaction", tx && `${tx} → ./lab.sh logs trace ${tx}`]]) {
+      if (!v) continue;
+      const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd);
     }
+    out.appendChild(ev);
+  }
+  if (!rows.length) out.innerHTML = "<p>No rows.</p>";
+}
+document.getElementById("dec-in").value = JSON.stringify(SAMPLE, null, 2);
+document.getElementById("dec-go").addEventListener("click", decode);
+document.getElementById("dec-clear").addEventListener("click", () => { document.getElementById("dec-in").value = ""; document.getElementById("dec-out").textContent = ""; });
+
+// ---- copy buttons -----------------------------------------------------------
+function copyText(text) {
+  // navigator.clipboard only exists on HTTPS pages; this lab is HTTP, so fall back to execCommand.
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  const ok = document.execCommand("copy"); ta.remove();
+  return ok ? Promise.resolve() : Promise.reject(new Error("copy failed"));
+}
+document.querySelectorAll(".code").forEach(block => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "copy"; b.textContent = "copy";
+  b.addEventListener("click", () => {
+    const text = [...block.childNodes].filter(n => n !== b).map(n => n.nodeType === 1 && n.classList.contains("c") ? "" : n.textContent).join("").replace(/[ \t]+$/gm, "");
+    const done = () => { b.textContent = "copied ✓"; setTimeout(() => b.textContent = "copy", 1200); };
+    copyText(text).then(done, () => { getSelection().selectAllChildren(block); b.textContent = "press ⌘C"; });
   });
+  block.appendChild(b);
+});
+
+// ---- per-viewer progress ----------------------------------------------------
+for (let i = 1; i <= 4; i++) {
+  const cb = document.getElementById("done-" + i), card = document.getElementById("step-" + i);
+  try { cb.checked = localStorage.getItem("waflab-done-" + i) === "1"; } catch (e) {}
+  card.classList.toggle("is-done", cb.checked);
+  cb.addEventListener("change", () => { card.classList.toggle("is-done", cb.checked); try { localStorage.setItem("waflab-done-" + i, cb.checked ? "1" : "0"); } catch (e) {} });
+}
+
+// Served by the app at /guide? Offer the way back to the console.
+if (location.pathname.replace(/\/$/, "").endsWith("/guide")) document.getElementById("back-to-app").hidden = false;
+
+showStep(1);
+decode();
 </script>
 </body>
 </html>
